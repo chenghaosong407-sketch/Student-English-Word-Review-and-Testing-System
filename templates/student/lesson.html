@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ lesson.title }}{% endblock %}
+{% block topbar_title %}{{ lesson.title }}{% endblock %}
+{% block topbar_actions %}<a href="{{ url_for('student_lessons', code=cls.code) }}">返回</a>{% endblock %}
+
+{% block content %}
+<div class="card center">
+  <h2 style="margin-bottom:4px">{{ lesson.title }}</h2>
+  <p class="muted">{{ word_count }} 个单词{% if lesson.note %} · {{ lesson.note }}{% endif %}</p>
+  <p class="muted mt" id="name-line"></p>
+</div>
+
+{% if word_count == 0 %}
+  <div class="card center"><p class="muted">这节课还没有录入单词</p></div>
+{% else %}
+  <a class="btn block" style="padding:16px;font-size:18px"
+     href="{{ url_for('student_review', code=cls.code, lesson_id=lesson.id) }}">📖 复习模式（先过一遍）</a>
+  <a class="btn block green mt" style="padding:16px;font-size:18px"
+     href="{{ url_for('student_quiz', code=cls.code, lesson_id=lesson.id) }}">✏️ 检测模式（测一测掌握度）</a>
+  <p class="muted center mt">建议先复习再检测，检测成绩会自动交给老师</p>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var name = getStudentName();
+  var line = document.getElementById('name-line');
+  if (name) {
+    line.innerHTML = '当前学生：<b>' + escapeHtml(name) +
+      '</b> <a href="#" id="change-name" style="color:var(--primary)">改名</a>';
+    document.getElementById('change-name').onclick = function (e) {
+      e.preventDefault();
+      localStorage.removeItem('vocab_student_name');
+      ensureStudentName();
+      location.reload();
+    };
+  }
+})();
+</script>
+{% endblock %}

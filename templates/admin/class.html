@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ cls.name }} · 课次管理{% endblock %}
+{% block container_class %}wide{% endblock %}
+{% block topbar_title %}{{ cls.name }} · 课次管理{% endblock %}
+{% block topbar_actions %}
+<a href="{{ url_for('admin_results', class_id=cls.id) }}">成绩</a>
+<a href="{{ url_for('admin_dashboard') }}">返回</a>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h2>学生入口</h2>
+  <p>班级码：<span class="code-badge">{{ cls.code }}</span>
+     <button class="btn sm gray" onclick="copyLink()">复制班级链接</button>
+     <span class="muted" id="copy-tip"></span></p>
+  <p class="muted mt">把链接发到班级微信群，学生点开即可复习和检测（无需注册）。</p>
+</div>
+
+<div class="card">
+  <h2>新建课次</h2>
+  <form method="post" action="{{ url_for('admin_lesson_add', class_id=cls.id) }}">
+    <div class="row">
+      <label class="field grow">课次名称
+        <input type="text" name="title" placeholder="例如：第5次课 / Unit 3 词汇" required>
+      </label>
+      <label class="field grow">备注（可选）
+        <input type="text" name="note" placeholder="例如：3月12日 · 阅读课重点词">
+      </label>
+    </div>
+    <button class="btn" type="submit">创建并录入单词</button>
+  </form>
+</div>
+
+{% if lessons %}
+<div class="section-title">课次列表（新课在前）</div>
+{% for l in lessons %}
+  <div class="list-item">
+    <a class="info" style="text-decoration:none;color:inherit" href="{{ url_for('admin_lesson', lesson_id=l.id) }}">
+      <span class="name">{{ l.title }}</span>
+      <span class="meta">{{ l.word_count }} 词 · {{ l.record_count }} 份检测记录{% if l.note %} · {{ l.note }}{% endif %}</span>
+    </a>
+    <span class="row" style="flex-shrink:0">
+      <a class="btn sm" href="{{ url_for('admin_lesson', lesson_id=l.id) }}">单词</a>
+      <form method="post" action="{{ url_for('admin_lesson_delete', lesson_id=l.id) }}"
+            onsubmit="return confirm('删除课次「{{ l.title }}」及其全部单词和记录？')">
+        <button class="btn sm red" type="submit">删除</button>
+      </form>
+    </span>
+  </div>
+{% endfor %}
+{% endif %}
+
+<div class="card mt" style="border:1px dashed var(--border);box-shadow:none">
+  <p class="muted">危险操作：
+  <form method="post" style="display:inline" action="{{ url_for('admin_class_delete', class_id=cls.id) }}"
+        onsubmit="return confirm('确定删除班级「{{ cls.name }}」？其下所有课次、单词、成绩都会一并删除！')">
+    <button class="btn sm red" type="submit">删除本班级</button>
+  </form></p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function copyLink() {
+  var url = location.origin + {{ url_for('student_lessons', code=cls.code) | tojson }};
+  var tip = document.getElementById('copy-tip');
+  function done() { tip.textContent = '已复制：' + url; }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(done, function () { tip.textContent = url; });
+  } else { tip.textContent = url; }
+}
+</script>
+{% endblock %}

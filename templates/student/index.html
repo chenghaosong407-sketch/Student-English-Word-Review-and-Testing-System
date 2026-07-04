@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}单词复习 · 选择班级{% endblock %}
+{% block topbar_title %}📚 单词复习检测{% endblock %}
+{% block topbar_actions %}<a href="{{ url_for('admin_dashboard') }}">教师入口</a>{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h2>输入班级码进入</h2>
+  <form method="post" action="{{ url_for('student_enter') }}" class="row">
+    <input type="text" name="code" class="grow" placeholder="例如 A3K7PX" maxlength="6"
+           autocapitalize="characters" autocomplete="off" style="letter-spacing:3px;text-transform:uppercase">
+    <button class="btn" type="submit">进入</button>
+  </form>
+  <p class="muted mt">班级码由老师提供；老师直接发的班级链接也可以点开使用。</p>
+</div>
+
+{% for level in levels %}
+  {% if grouped.get(level) %}
+    <div class="section-title">{{ level }}班级</div>
+    {% for c in grouped[level] %}
+      <a class="list-item" href="{{ url_for('student_lessons', code=c.code) }}">
+        <span class="info">
+          <span class="name">{{ c.name }}</span>
+          <span class="meta">{{ c.textbook or '' }}{% if c.textbook %} · {% endif %}{{ c.lesson_count }} 个课次</span>
+        </span>
+        <span class="arrow">›</span>
+      </a>
+    {% endfor %}
+  {% endif %}
+{% endfor %}
+{% endblock %}

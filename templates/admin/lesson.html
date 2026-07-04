@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}{{ lesson.title }} · 单词管理{% endblock %}
+{% block container_class %}wide{% endblock %}
+{% block topbar_title %}{{ lesson.class_name }} · {{ lesson.title }}{% endblock %}
+{% block topbar_actions %}
+<a href="{{ url_for('admin_class', class_id=lesson.class_id) }}">返回课次</a>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h2>批量录入单词</h2>
+  <p class="muted">每行一个单词，用「|」或 Tab 分隔（可直接从 Excel 复制粘贴）。格式：<br>
+  <b>单词 | 音标 | 词义 | 短语 | 用法/例句</b>　（只有单词和词义必填，音标可留空）</p>
+  <form method="post" action="{{ url_for('admin_lesson_import', lesson_id=lesson.id) }}">
+    <textarea name="text" rows="8" placeholder="achieve | əˈtʃiːv | v. 实现；达到 | achieve one's dream 实现梦想 | achievement n. 成就
+memory || n. 记忆 | in memory of 为纪念…
+improve | ɪmˈpruːv | v. 改进；提高"></textarea>
+    <button class="btn mt" type="submit">导入单词</button>
+  </form>
+</div>
+
+<div class="card">
+  <h2>已录入 {{ words | length }} 个单词</h2>
+  {% if words %}
+  <div class="table-wrap">
+  <table>
+    <tr><th>#</th><th>单词</th><th>音标</th><th>词义</th><th>短语</th><th>用法</th><th>操作</th></tr>
+    {% for w in words %}
+    <tr>
+      <td class="muted">{{ loop.index }}</td>
+      <td class="en">{{ w.word }}</td>
+      <td class="muted">{{ w.phonetic }}</td>
+      <td>{{ w.meaning }}</td>
+      <td class="muted">{{ w.phrases }}</td>
+      <td class="muted">{{ w.usage }}</td>
+      <td style="white-space:nowrap">
+        <a class="btn sm gray" href="{{ url_for('admin_word_edit', word_id=w.id) }}">编辑</a>
+        <form method="post" style="display:inline" action="{{ url_for('admin_word_delete', word_id=w.id) }}"
+              onsubmit="return confirm('删除单词 {{ w.word }}？')">
+          <button class="btn sm red" type="submit">删</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">还没有单词，在上方粘贴导入即可。</p>
+  {% endif %}
+</div>
+
+<p class="muted">学生入口：<a href="{{ url_for('student_lesson', code=lesson.class_code, lesson_id=lesson.id) }}"
+   target="_blank">预览本课学生页面 →</a></p>
+{% endblock %}

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}教师后台 · 班级管理{% endblock %}
+{% block container_class %}wide{% endblock %}
+{% block topbar_title %}👩‍🏫 教师后台 · {{ session.teacher_name }}{% endblock %}
+{% block topbar_actions %}
+<a href="{{ url_for('student_index') }}">学生端</a>
+<a href="{{ url_for('admin_password') }}">改密码</a>
+<a href="{{ url_for('admin_logout') }}">退出</a>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h2>新建班级</h2>
+  <form method="post" action="{{ url_for('admin_class_add') }}">
+    <div class="row">
+      <label class="field grow">班级名称
+        <input type="text" name="name" placeholder="例如：初一(3)班 / 高二培优班" required>
+      </label>
+      <label class="field">学段
+        <select name="level" id="level-select" onchange="fillTextbooks()">
+          {% for lv in levels %}<option value="{{ lv }}">{{ lv }}</option>{% endfor %}
+        </select>
+      </label>
+    </div>
+    <label class="field">教材版本（可选，供参考显示）
+      <input type="text" name="textbook" id="textbook-input" list="textbook-list"
+             placeholder="例如：牛津译林版 七年级上册">
+      <datalist id="textbook-list"></datalist>
+    </label>
+    <button class="btn" type="submit">创建班级</button>
+  </form>
+</div>
+
+{% if classes %}
+<div class="section-title">我的班级（点击进入管理课次和单词）</div>
+{% for c in classes %}
+  <div class="list-item">
+    <a class="info" style="text-decoration:none;color:inherit" href="{{ url_for('admin_class', class_id=c.id) }}">
+      <span class="name">{{ c.name }} <span class="tag">{{ c.level }}</span></span>
+      <span class="meta">
+        {{ c.textbook or '未设置教材' }} · {{ c.lesson_count }} 课次 · {{ c.word_count }} 词 · {{ c.record_count }} 份检测记录
+        · 班级码 <span class="code-badge">{{ c.code }}</span>
+      </span>
+    </a>
+    <span class="row" style="flex-shrink:0">
+      <a class="btn sm outline" href="{{ url_for('admin_results', class_id=c.id) }}">成绩</a>
+      <a class="btn sm" href="{{ url_for('admin_class', class_id=c.id) }}">管理</a>
+    </span>
+  </div>
+{% endfor %}
+{% else %}
+<div class="card center"><p class="muted">还没有班级，先在上方创建一个吧</p></div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+var SUGGESTIONS = {{ textbook_suggestions | tojson }};
+function fillTextbooks() {
+  var level = document.getElementById('level-select').value;
+  var list = document.getElementById('textbook-list');
+  list.innerHTML = (SUGGESTIONS[level] || []).map(function (t) {
+    return '<option value="' + t + '">';
+  }).join('');
+}
+fillTextbooks();
+</script>
+{% endblock %}

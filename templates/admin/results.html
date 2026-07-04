@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}{{ cls.name }} · 检测成绩{% endblock %}
+{% block container_class %}wide{% endblock %}
+{% block topbar_title %}{{ cls.name }} · 检测成绩{% endblock %}
+{% block topbar_actions %}
+<a href="{{ url_for('admin_class', class_id=cls.id) }}">课次管理</a>
+<a href="{{ url_for('admin_dashboard') }}">返回</a>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <form method="get" class="row">
+    <label class="field grow" style="margin:0">按课次筛选
+      <select name="lesson_id" onchange="this.form.submit()">
+        <option value="">全部课次</option>
+        {% for l in lessons %}
+        <option value="{{ l.id }}" {% if current_lesson_id == l.id %}selected{% endif %}>{{ l.title }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </form>
+</div>
+
+{% if top_wrong %}
+<div class="card">
+  <h2>🔥 高频错词榜（重点讲评）</h2>
+  <p>
+  {% for word, count in top_wrong %}
+    <span class="tag amber" style="font-size:14px;margin-bottom:6px">{{ word }} ×{{ count }}</span>
+  {% endfor %}
+  </p>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>检测记录（最近 {{ records | length }} 条）</h2>
+  {% if records %}
+  <div class="table-wrap">
+  <table>
+    <tr><th>时间</th><th>学生</th><th>课次</th><th>题型</th><th>得分</th><th>用时</th><th>错词</th></tr>
+    {% for r in records %}
+    <tr>
+      <td class="muted" style="white-space:nowrap">{{ r.created_at }}</td>
+      <td><b>{{ r.student_name }}</b></td>
+      <td>{{ r.lesson_title or '—' }}</td>
+      <td class="muted">{{ r.modes }}</td>
+      <td>
+        {% set pct = (r.score * 100 / r.total) | round | int if r.total else 0 %}
+        <span class="tag {% if pct >= 90 %}green{% elif pct >= 70 %}{% else %}amber{% endif %}">
+          {{ r.score }}/{{ r.total }} · {{ pct }}%</span>
+      </td>
+      <td class="muted">{{ r.duration_sec // 60 }}′{{ r.duration_sec % 60 }}″</td>
+      <td class="muted" style="max-width:260px">{{ r.wrong_words | fromjson | join('、') }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">还没有检测记录。</p>
+  {% endif %}
+</div>
+{% endblock %}

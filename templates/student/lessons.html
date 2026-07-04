@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ cls.name }} · 课次列表{% endblock %}
+{% block topbar_title %}{{ cls.name }}{% endblock %}
+{% block topbar_actions %}<a href="{{ url_for('student_index') }}">换班级</a>{% endblock %}
+
+{% block content %}
+{% if cls.textbook %}<p class="muted" style="margin-bottom:10px">教材：{{ cls.textbook }}</p>{% endif %}
+{% if not lessons %}
+  <div class="card center"><p class="muted">老师还没有录入课次，请稍后再来～</p></div>
+{% endif %}
+{% for l in lessons %}
+  <a class="list-item" href="{{ url_for('student_lesson', code=cls.code, lesson_id=l.id) }}">
+    <span class="info">
+      <span class="name">{{ l.title }}</span>
+      <span class="meta">{{ l.word_count }} 个单词{% if l.note %} · {{ l.note }}{% endif %}</span>
+    </span>
+    <span class="arrow">›</span>
+  </a>
+{% endfor %}
+{% endblock %}

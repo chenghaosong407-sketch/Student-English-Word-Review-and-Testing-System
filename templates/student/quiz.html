@@ -1,0 +1,246 @@
+{% extends "base.html" %}
+{% block title %}检测 · {{ lesson.title }}{% endblock %}
+{% block topbar_title %}✏️ 检测 · {{ lesson.title }}{% endblock %}
+{% block topbar_actions %}
+<a href="{{ url_for('student_lesson', code=cls.code, lesson_id=lesson.id) }}">退出</a>
+{% endblock %}
+
+{% block content %}
+<div id="stage"><div class="card center"><p class="muted">加载中…</p></div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+var CODE = {{ cls.code | tojson }};
+var LESSON_ID = {{ lesson.id }};
+var MODE_NAMES = {
+  mc_e2c: '看词选义', mc_c2e: '看义选词', listen_spell: '听音拼写',
+  mean_spell: '看义拼写', phrase: '短语填空'
+};
+
+var words = [], questions = [], qIndex = 0, correctCount = 0;
+var wrongWords = {}, startTime = 0, enabledModes = [];
+
+fetch('/api/lesson/' + LESSON_ID + '/words?code=' + CODE)
+  .then(function (r) { return r.json(); })
+  .then(function (data) { words = data; renderConfig(); });
+
+/* ---------- 配置页 ---------- */
+function renderConfig() {
+  var hasPhrase = words.some(function (w) { return phraseBlank(w) !== null; });
+  var counts = [10, 15, 20].filter(function (n) { return n < words.length; });
+  var html = '<div class="card"><h2>选择题型</h2><div class="checks">' +
+    check('mc_e2c', true) + check('mc_c2e', true) + check('listen_spell', true) +
+    check('mean_spell', false) + (hasPhrase ? check('phrase', false) : '') +
+    '</div>' +
+    '<h2 class="mt" style="margin-top:18px">题目数量</h2><div class="checks" id="count-checks">';
+  counts.forEach(function (n) {
+    html += '<label><input type="radio" name="qcount" value="' + n + '"> ' + n + ' 题</label>';
+  });
+  html += '<label><input type="radio" name="qcount" value="all" checked> 全部单词（' +
+          words.length + ' 题）</label></div></div>' +
+          '<button class="btn block green" style="padding:16px;font-size:18px" onclick="startQuiz()">开始检测</button>' +
+          '<p class="muted center mt">拼写题不区分大小写 · 交卷后成绩自动上报老师</p>';
+  document.getElementById('stage').innerHTML = html;
+}
+function check(mode, on) {
+  return '<label><input type="checkbox" name="mode" value="' + mode + '"' +
+         (on ? ' checked' : '') + '> ' + MODE_NAMES[mode] + '</label>';
+}
+
+/* 从短语中把单词挖空；只在能精确匹配到整词时生效 */
+function phraseBlank(w) {
+  if (!w.phrases) return null;
+  var re = new RegExp('\\b' + w.word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i');
+  if (!re.test(w.phrases)) return null;
+  return w.phrases.replace(re, '______');
+}
+
+/* ---------- 生成试题 ---------- */
+function startQuiz() {
+  enabledModes = Array.prototype.slice.call(
+    document.querySelectorAll('input[name=mode]:checked')).map(function (el) { return el.value; });
+  if (!enabledModes.length) { alert('请至少选择一种题型'); return; }
+  var name = ensureStudentName();
+  if (!name) { alert('需要填写姓名才能开始检测'); return; }
+
+  var countVal = document.querySelector('input[name=qcount]:checked').value;
+  var pool = shuffle(words);
+  if (countVal !== 'all') pool = pool.slice(0, parseInt(countVal, 10));
+
+  questions = [];
+  pool.forEach(function (w) {
+    var applicable = enabledModes.filter(function (m) {
+      if (m === 'phrase') return phraseBlank(w) !== null;
+      return true;
+    });
+    if (!applicable.length) applicable = ['mc_e2c'];
+    var mode = applicable[Math.floor(Math.random() * applicable.length)];
+    questions.push(buildQuestion(w, mode));
+  });
+  qIndex = 0; correctCount = 0; wrongWords = {}; startTime = Date.now();
+  renderQuestion();
+}
+
+function sampleOptions(correct, field) {
+  var values = [];
+  words.forEach(function (w) {
+    var v = w[field];
+    if (v && v !== correct[field] && values.indexOf(v) < 0) values.push(v);
+  });
+  var opts = shuffle(values).slice(0, 3);
+  opts.push(correct[field]);
+  return shuffle(opts);
+}
+
+function buildQuestion(w, mode) {
+  var q = { word: w, mode: mode };
+  if (mode === 'mc_e2c') q.options = sampleOptions(w, 'meaning');
+  if (mode === 'mc_c2e') q.options = sampleOptions(w, 'word');
+  if (mode === 'phrase') q.blanked = phraseBlank(w);
+  return q;
+}
+
+/* ---------- 答题 ---------- */
+function renderQuestion() {
+  if (qIndex >= questions.length) return finish();
+  var q = questions[qIndex];
+  var w = q.word;
+  var head = '<div class="row" style="justify-content:space-between">' +
+    '<span class="muted">第 ' + (qIndex + 1) + ' / ' + questions.length + ' 题</span>' +
+    '<span class="tag">' + MODE_NAMES[q.mode] + '</span></div>' +
+    '<div class="progress-bar"><div class="fill" style="width:' +
+    (qIndex / questions.length * 100) + '%"></div></div>';
+
+  var body = '<div class="card">';
+  if (q.mode === 'mc_e2c') {
+    body += '<div class="quiz-question">' + escapeHtml(w.word) +
+      (w.phonetic ? ' <span class="muted" style="font-size:16px;font-weight:400">' + escapeHtml(w.phonetic) + '</span>' : '') +
+      ' ' + audioBtn(w.word, '🔊', 'margin:0;padding:4px 12px') + '</div>' +
+      '<div class="quiz-sub">选出正确的词义</div>' + optionsHtml(q.options, w.meaning);
+  } else if (q.mode === 'mc_c2e') {
+    body += '<div class="quiz-question">' + escapeHtml(w.meaning) + '</div>' +
+      '<div class="quiz-sub">选出对应的英文单词</div>' + optionsHtml(q.options, w.word);
+  } else if (q.mode === 'listen_spell') {
+    body += '<div class="quiz-question center">' +
+      audioBtn(w.word, '🔊 点击听音', 'font-size:18px;padding:12px 28px') + '</div>' +
+      '<div class="quiz-sub center">听发音，拼写出这个单词</div>' + spellHtml();
+  } else if (q.mode === 'mean_spell') {
+    body += '<div class="quiz-question">' + escapeHtml(w.meaning) + '</div>' +
+      '<div class="quiz-sub">写出对应的英文单词（首字母提示：' +
+      escapeHtml(w.word.charAt(0)) + '）</div>' + spellHtml();
+  } else if (q.mode === 'phrase') {
+    body += '<div class="quiz-question" style="font-size:19px">' + escapeHtml(q.blanked) + '</div>' +
+      '<div class="quiz-sub">填入空缺处的单词（中文义：' + escapeHtml(w.meaning) + '）</div>' + spellHtml();
+  }
+  body += '<div id="feedback"></div><div id="next-row"></div></div>';
+  document.getElementById('stage').innerHTML = head + body;
+  var input = document.getElementById('spell-input');
+  if (input) {
+    input.focus();
+    input.addEventListener('keydown', function (e) { if (e.key === 'Enter') submitSpell(); });
+  }
+  if (q.mode === 'listen_spell') setTimeout(function () { playWord(w.word); }, 300);
+}
+
+function optionsHtml(options, answer) {
+  return options.map(function (opt) {
+    return '<button class="option" data-answer="' + escapeHtml(answer) + '" ' +
+      'onclick="chooseOption(this, ' + JSON.stringify(opt === answer) + ')">' +
+      escapeHtml(opt) + '</button>';
+  }).join('');
+}
+function spellHtml() {
+  return '<div class="row"><input type="text" id="spell-input" class="grow" placeholder="输入单词" ' +
+    'autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">' +
+    '<button class="btn" onclick="submitSpell()">确定</button></div>';
+}
+
+function chooseOption(el, isCorrect) {
+  var buttons = document.querySelectorAll('.option');
+  buttons.forEach ? buttons.forEach(disableOpt) : Array.prototype.forEach.call(buttons, disableOpt);
+  function disableOpt(b) {
+    b.disabled = true;
+    if (b.textContent === el.dataset.answer) b.classList.add('correct');
+  }
+  if (!isCorrect) el.classList.add('wrong');
+  settle(isCorrect);
+}
+
+function submitSpell() {
+  var input = document.getElementById('spell-input');
+  if (!input || input.disabled) return;
+  var val = input.value.trim().toLowerCase();
+  if (!val) { input.focus(); return; }
+  input.disabled = true;
+  settle(val === questions[qIndex].word.word.trim().toLowerCase());
+}
+
+function settle(isCorrect) {
+  var w = questions[qIndex].word;
+  if (isCorrect) {
+    correctCount++;
+    document.getElementById('feedback').innerHTML =
+      '<div class="feedback ok">✓ 回答正确</div>';
+  } else {
+    wrongWords[w.id] = w.word;
+    document.getElementById('feedback').innerHTML =
+      '<div class="feedback no">✗ 正确答案：<b>' + escapeHtml(w.word) + '</b> ' +
+      (w.phonetic ? escapeHtml(w.phonetic) + ' ' : '') + escapeHtml(w.meaning) +
+      ' ' + audioBtn(w.word, '🔊', 'margin:0;padding:2px 10px') + '</div>';
+  }
+  document.getElementById('next-row').innerHTML =
+    '<button class="btn block mt" onclick="nextQuestion()">' +
+    (qIndex + 1 >= questions.length ? '查看成绩' : '下一题') + '</button>';
+  var btn = document.querySelector('#next-row .btn');
+  if (btn) btn.focus();
+}
+
+function nextQuestion() { qIndex++; renderQuestion(); }
+
+/* ---------- 交卷 ---------- */
+function finish() {
+  var total = questions.length;
+  var duration = Math.round((Date.now() - startTime) / 1000);
+  var wrongList = Object.keys(wrongWords).map(function (k) { return wrongWords[k]; });
+  var pct = total ? Math.round(correctCount / total * 100) : 0;
+
+  fetch('/api/quiz_record', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      code: CODE, lesson_id: LESSON_ID, student_name: getStudentName(),
+      modes: enabledModes.map(function (m) { return MODE_NAMES[m]; }).join('+'),
+      score: correctCount, total: total, wrong_words: wrongList, duration_sec: duration
+    })
+  }).catch(function () {});
+
+  var html = '<div class="card center">' +
+    '<div class="score-circle"><span class="num">' + pct + '</span><span class="label">' +
+    correctCount + ' / ' + total + ' 题</span></div>' +
+    '<p>' + (pct >= 90 ? '👍 非常棒，掌握得很好！' : pct >= 70 ? '不错，把错词再巩固一下！' : '要加油哦，建议回到复习模式再过一遍！') + '</p>' +
+    '<p class="muted">用时 ' + Math.floor(duration / 60) + ' 分 ' + (duration % 60) + ' 秒 · 成绩已上报老师</p></div>';
+  if (wrongList.length) {
+    html += '<div class="card"><h3>错词回顾</h3>';
+    questions.forEach(function (q) {
+      var w = q.word;
+      if (wrongWords[w.id] !== undefined) {
+        html += '<div style="padding:8px 0;border-bottom:1px solid var(--border)">' +
+          '<b>' + escapeHtml(w.word) + '</b> ' +
+          (w.phonetic ? '<span class="muted">' + escapeHtml(w.phonetic) + '</span> ' : '') +
+          escapeHtml(w.meaning) +
+          ' ' + audioBtn(w.word, '🔊', 'margin:0;padding:2px 10px') +
+          (w.phrases ? '<div class="muted">短语：' + escapeHtml(w.phrases) + '</div>' : '') +
+          '</div>';
+        delete wrongWords[w.id]; // 避免同词多题重复展示
+      }
+    });
+    html += '</div>';
+  }
+  html += '<button class="btn block" onclick="location.reload()">再测一次</button>' +
+    '<a class="btn block gray mt" href="' +
+    {{ url_for('student_lesson', code=cls.code, lesson_id=lesson.id) | tojson }} + '">返回本课</a>';
+  document.getElementById('stage').innerHTML = html;
+}
+</script>
+{% endblock %}

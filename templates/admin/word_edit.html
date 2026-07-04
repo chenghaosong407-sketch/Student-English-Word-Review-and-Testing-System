@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}编辑单词 · {{ word.word }}{% endblock %}
+{% block topbar_title %}编辑单词{% endblock %}
+{% block topbar_actions %}
+<a href="{{ url_for('admin_lesson', lesson_id=word.lesson_id) }}">返回</a>
+{% endblock %}
+
+{% block content %}
+<div class="card">
+  <form method="post">
+    <label class="field">单词 *
+      <input type="text" name="word" value="{{ word.word }}" required>
+    </label>
+    <label class="field">音标（如 /ɪmˈpruːv/）
+      <input type="text" name="phonetic" value="{{ word.phonetic }}">
+    </label>
+    <label class="field">词义 *
+      <input type="text" name="meaning" value="{{ word.meaning }}" required>
+    </label>
+    <label class="field">短语（多个用分号隔开）
+      <input type="text" name="phrases" value="{{ word.phrases }}">
+    </label>
+    <label class="field">重点用法 / 例句
+      <textarea name="usage" rows="3">{{ word.usage }}</textarea>
+    </label>
+    <button class="btn" type="submit">保存</button>
+  </form>
+</div>
+{% endblock %}
